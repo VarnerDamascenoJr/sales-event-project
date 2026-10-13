@@ -1,49 +1,38 @@
 package worker
 
 import (
-	"strings"
+	"context"
 	"testing"
-	"time"
+
+	"github.com/rabbitmq/amqp091-go"
+	"github.com/varner/sales-event-project/internal/notification"
 )
 
-func TestEmailRetryBackoffUsesExponentialDelayWithCap(t *testing.T) {
-	tests := []struct {
-		name     string
-		attempts int
-		want     time.Duration
-	}{
-		{name: "first retry", attempts: 1, want: time.Minute},
-		{name: "second retry", attempts: 2, want: 2 * time.Minute},
-		{name: "third retry", attempts: 3, want: 4 * time.Minute},
-		{name: "capped", attempts: 10, want: time.Hour},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			if got := emailRetryBackoff(test.attempts); got != test.want {
-				t.Fatalf("expected %s, got %s", test.want, got)
-			}
-		})
+func TestNewTicketDeliveryProcessorDefaultsToLogSender(t *testing.T) {
+	processor := NewTicketDeliveryProcessor(nil, nil)
+	if _, ok := processor.sender.(notification.LogSender); !ok {
+		t.Fatalf("expected default sender %T, got %T", notification.LogSender{}, processor.sender)
 	}
 }
 
-func TestEmailRetryStateMovesToDeadLetterAtLimit(t *testing.T) {
-	attempts, status, nextRetryAt := emailRetryState(maxEmailRetryAttempts)
-	if attempts != maxEmailRetryAttempts {
-		t.Fatalf("expected attempts %d, got %d", maxEmailRetryAttempts, attempts)
-	}
-	if status != emailStatusDeadLetter {
-		t.Fatalf("expected status %q, got %q", emailStatusDeadLetter, status)
-	}
-	if time.Until(nextRetryAt) <= 0 {
-		t.Fatal("expected next retry time in the future")
+func TestNewTicketDeliveryProcessorKeepsCustomSender(t *testing.T) {
+	sender := ticketDeliveryTestSender{}
+	processor := NewTicketDeliveryProcessor(nil, sender)
+	if processor.sender != sender {
+		t.Fatalf("expected custom sender to be preserved")
 	}
 }
 
-func TestTrimEmailErrorLimitsStoredMessage(t *testing.T) {
-	value := strings.Repeat("x", 2500)
-	got := trimEmailError(value)
-	if len(got) != 2000 {
-		t.Fatalf("expected trimmed error length 2000, got %d", len(got))
+func TestTicketDeliveryHandleRejectsInvalidMessage(t *testing.T) {
+	processor := NewTicketDeliveryProcessor(nil, ticketDeliveryTestSender{})
+	err := processor.Handle(context.Background(), amqp091.Delivery{Body: []byte("{")})
+	if err == nil {
+		t.Fatal("expected invalid JSON error")
 	}
+}
+
+type ticketDeliveryTestSender struct{}
+
+func (ticketDeliveryTestSender) SendTickets(context.Context, notification.TicketEmail) error {
+	return nil
 }
