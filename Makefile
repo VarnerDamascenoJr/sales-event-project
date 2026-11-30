@@ -35,7 +35,7 @@ migrate:
 
 test-integration:
 	docker compose up --build -d postgres rabbitmq migrate api worker email-retry-worker
-	docker run --rm --network host -v "$$(pwd)":/app -w /app golang:1.22-alpine go test -tags=integration ./tests/integration -count=1 -v
+	docker run --rm --network host -e INTEGRATION_TEMPO_URL -v "$$(pwd)":/app -w /app golang:1.22-alpine go test -tags=integration ./tests/integration -count=1 -v
 
 test-cover:
 	docker run --rm -v "$$(pwd)":/app -w /app golang:1.22-alpine go test ./... -coverprofile=coverage.out
