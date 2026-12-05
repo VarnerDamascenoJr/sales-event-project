@@ -74,6 +74,14 @@ func seedFailedEmailRetry(t *testing.T, ctx context.Context, db *pgxpool.Pool, s
 	}
 
 	_, err = db.Exec(ctx, `
+		INSERT INTO sale_items (sale_id, ticket_id, quantity, unit_price)
+		VALUES ($1, $2, 1, $3)
+	`, saleID, generalTicketID, generalTicketPrice)
+	if err != nil {
+		t.Fatalf("insert retry sale item: %v", err)
+	}
+
+	_, err = db.Exec(ctx, `
 		INSERT INTO issued_tickets (id, sale_id, ticket_id, customer_id, sequence, qr_code_payload)
 		VALUES ($1, $2, $3, $4, 1, $5)
 	`, issuedTicketID, saleID, generalTicketID, customerID, "issued_ticket:"+issuedTicketID)
