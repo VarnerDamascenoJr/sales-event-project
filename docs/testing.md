@@ -68,6 +68,22 @@
   - `docker run --rm -v "$(pwd)":/app -w /app golang:1.22-alpine go test ./internal/httpapi`
   - ajuste o pacote conforme necessário.
 
+Para verificar tambem os traces da jornada, use a rede de observabilidade
+prevista pelo Compose e execute:
+
+```bash
+COMPOSE_FILE=docker-compose.yml:tests/integration/telemetry.compose.yml \
+OTEL_ENABLED=true INTEGRATION_TEMPO_URL=http://localhost:3200 \
+make test-integration
+```
+
+O overlay inicia um Collector e um Tempo de teste sem sampling. O teste procura
+os spans de venda e reserva no mesmo trace e os de pagamento, outbox, emissao de
+ticket e envio de email em outro trace, correlacionados pelos IDs da venda. O
+pagamento e uma nova requisicao HTTP e nao precisa compartilhar o trace inicial.
+Com o SMTP padrao de teste, o envio de email usa o `LogSender`; nao confirma
+entrega a um provedor real. O CI executa essa verificacao automaticamente.
+
 ## Typecheck e lint
 
 - `Fato confirmado`: não existe comando separado de `typecheck`; em Go isso vem embutido em `go test`/`go build`.

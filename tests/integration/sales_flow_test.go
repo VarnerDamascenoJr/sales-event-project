@@ -77,6 +77,9 @@ func TestApprovedPaymentIssuesTicketsAndIsIdempotent(t *testing.T) {
 
 	waitForIssuedTickets(t, ctx, db, saleID, 2)
 	waitForEmailStatus(t, ctx, db, saleID, "SENT")
+	if tempoURL := os.Getenv("INTEGRATION_TEMPO_URL"); tempoURL != "" {
+		assertJourneyTraces(t, tempoURL, correlationID, saleID)
+	}
 	emailEventHeaders := recordEmailEventWithHeaders(t, saleID, "OPENED", http.StatusAccepted)
 	assertResponseCorrelation(t, emailEventHeaders, requestID, correlationID, saleID)
 	waitForEmailStatus(t, ctx, db, saleID, "OPENED")
