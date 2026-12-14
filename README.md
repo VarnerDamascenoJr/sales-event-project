@@ -12,6 +12,12 @@ Cliente -> Gin API -> RabbitMQ -> Worker Go -> PostgreSQL
                               \-> Prometheus -> Grafana
 ```
 
+## Ask about the project
+
+Run `python3 scripts/rag.py "Where is TicketDeliveryProcessor defined?"` to find
+relevant source files and line numbers. The [project RAG guide](docs/rag.md)
+covers evidence retrieval, Codex prompts and cited answers with a local model.
+
 ## Convencoes de correlacao
 
 Este projeto adota as convencoes compartilhadas do portfolio para
