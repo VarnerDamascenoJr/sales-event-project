@@ -122,4 +122,4 @@
 - `Fato confirmado`: o worker dá `Nack(false, false)` quando falha processando mensagem; como as filas têm DLX, a mensagem pode ir para `sales.dlq`, mas isso não é observado ou consumido na aplicação.
 - `Fato confirmado`: o fluxo de criação de venda é eventual; a API aceita antes de garantir reserva.
 - `Fato confirmado`: não há abstração de provider de pagamento além da criação de `payment_intents`; o provider é representado por strings e webhooks.
-- `Fato confirmado`: o publish RabbitMQ usa `mandatory=false` e o código não habilita publisher confirms; assim, um `PublishJSON` bem-sucedido não prova que existia fila ligada ao routing key nem que algum consumidor receberá a mensagem.
+- RabbitMQ publishing uses `mandatory=true` and publisher confirms. The broker can confirm a publication before a consumer processes the message. See `internal/messaging/rabbitmq_connect.go` and `internal/messaging/rabbitmq_publish.go`.
