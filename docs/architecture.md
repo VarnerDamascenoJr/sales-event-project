@@ -92,14 +92,15 @@
 - consumo de `sale.created` (`internal/worker/sales_processor.go`);
 - consumo de `sale.completed` (`internal/worker/ticket_delivery_processor.go`);
 - publicação da outbox (`internal/outbox/publisher.go`);
-- retry de emails (`cmd/email-retry-worker`, `internal/worker/ticket_delivery_processor.go`);
+- retry de emails (`cmd/email-retry-worker`, `internal/worker/ticket_delivery_retry.go`);
 - limpeza de retenção (`internal/retention/cleaner.go`).
 
 ## Limites e acoplamentos importantes
 
 - `Fato confirmado`: `internal/httpapi/sales_store.go` concentra a maior parte das regras transacionais de pagamento, check-in e eventos de email.
 - `Fato confirmado`: `internal/worker/sales_processor.go` depende do shape do evento publicado pela API e do schema relacional.
-- `Fato confirmado`: `internal/worker/ticket_delivery_processor.go` depende do status da venda, do histórico relacional e do sucesso do email para marcar estado.
+- `TicketDeliveryProcessor.Handle` decodifica `SALE_COMPLETED` e combina os dados de correlação da mensagem e do evento. O método `deliver` coordena a entrega usando `ticketDeliveryStore` e `notification.Sender`.
+- `postgresTicketDeliveryStore` prepara os ingressos em uma transação antes do envio (`ticket_delivery_issue.go`) e registra o resultado depois dele (`ticket_delivery_status.go`). Quando a venda não está concluída ou o email já está em `SENT`, a preparação retorna um email nulo e o processador ignora a entrega.
 - `Fato confirmado`: `internal/outbox/publisher.go` depende de `event_type` textual, não de enum forte.
 
 ## Observabilidade e runtime
