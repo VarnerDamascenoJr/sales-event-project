@@ -40,7 +40,7 @@ func (p *TicketDeliveryProcessor) RunEmailRetries(ctx context.Context, interval 
 }
 
 func (p *TicketDeliveryProcessor) RetryFailedEmails(ctx context.Context, batchSize int) error {
-	tx, err := p.db.Begin(ctx)
+	tx, err := p.retryDB.Begin(ctx)
 	if err != nil {
 		return err
 	}
