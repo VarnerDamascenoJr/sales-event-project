@@ -15,7 +15,11 @@
 - `internal/retention/cleaner_test.go`
   - cobre retenção com fake DB.
 - `internal/worker/ticket_delivery_processor_test.go`
-  - cobre backoff/regras de retry de email.
+  - verifica mensagem inválida, correlação, ordem de envio e atualização de status, entrega ignorada e falhas de preparação, envio ou persistência sem serviços externos.
+- `internal/worker/ticket_delivery_issue_test.go`
+  - verifica a geração determinística dos identificadores de ingresso.
+- `internal/worker/ticket_delivery_retry_test.go`
+  - cobre o backoff, o limite de tentativas e o tamanho da mensagem de erro.
 - `cmd/migrate/main_test.go`
   - cobre parsing básico do runner de migrations.
 - `tests/integration/sales_flow_test.go`
