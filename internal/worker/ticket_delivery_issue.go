@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/skip2/go-qrcode"
 	"github.com/varner/sales-event-project/internal/events"
 	"github.com/varner/sales-event-project/internal/notification"
@@ -14,7 +15,11 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 )
 
-func (p *TicketDeliveryProcessor) prepareTicketEmail(ctx context.Context, saleID string) (*notification.TicketEmail, error) {
+type postgresTicketDeliveryStore struct {
+	db *pgxpool.Pool
+}
+
+func (p *postgresTicketDeliveryStore) prepareTicketEmail(ctx context.Context, saleID string) (*notification.TicketEmail, error) {
 	ctx, span := observability.StartBusinessSpan(ctx, "ticket.email.prepare", attribute.String("sale.id", saleID))
 	var spanErr error
 	defer func() {
@@ -95,7 +100,7 @@ func (p *TicketDeliveryProcessor) prepareTicketEmail(ctx context.Context, saleID
 	}, nil
 }
 
-func (p *TicketDeliveryProcessor) ticketEmailAlreadySent(ctx context.Context, tx pgx.Tx, saleID string) (bool, error) {
+func (p *postgresTicketDeliveryStore) ticketEmailAlreadySent(ctx context.Context, tx pgx.Tx, saleID string) (bool, error) {
 	var status string
 	if err := tx.QueryRow(ctx, `
 		SELECT status
@@ -110,7 +115,7 @@ func (p *TicketDeliveryProcessor) ticketEmailAlreadySent(ctx context.Context, tx
 	return status == emailStatusSent, nil
 }
 
-func (p *TicketDeliveryProcessor) getCompletedSale(ctx context.Context, tx pgx.Tx, saleID string) (completedSale, error) {
+func (p *postgresTicketDeliveryStore) getCompletedSale(ctx context.Context, tx pgx.Tx, saleID string) (completedSale, error) {
 	var sale completedSale
 	if err := tx.QueryRow(ctx, `
 		SELECT s.id, se.name, se.starts_at, s.customer_id, c.name, c.email, s.status
@@ -133,7 +138,7 @@ func (p *TicketDeliveryProcessor) getCompletedSale(ctx context.Context, tx pgx.T
 	return sale, nil
 }
 
-func (p *TicketDeliveryProcessor) issueTickets(ctx context.Context, tx pgx.Tx, sale completedSale) ([]notification.IssuedTicket, error) {
+func (p *postgresTicketDeliveryStore) issueTickets(ctx context.Context, tx pgx.Tx, sale completedSale) ([]notification.IssuedTicket, error) {
 	ctx, span := observability.StartBusinessSpan(ctx, "ticket.issue", attribute.String("sale.id", sale.ID))
 	var spanErr error
 	defer func() {
