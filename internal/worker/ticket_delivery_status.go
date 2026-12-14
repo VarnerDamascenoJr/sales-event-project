@@ -15,7 +15,7 @@ const (
 	maxEmailRetryAttempts = 5
 )
 
-func (p *TicketDeliveryProcessor) markTicketEmailSent(ctx context.Context, saleID string) error {
+func (p *postgresTicketDeliveryStore) markTicketEmailSent(ctx context.Context, saleID string) error {
 	_, err := p.db.Exec(ctx, `
 		UPDATE email_notifications
 		SET status = $2,
@@ -37,7 +37,7 @@ func (p *TicketDeliveryProcessor) markTicketEmailSent(ctx context.Context, saleI
 	return err
 }
 
-func (p *TicketDeliveryProcessor) markTicketEmailFailed(ctx context.Context, saleID string, sendErr error) error {
+func (p *postgresTicketDeliveryStore) markTicketEmailFailed(ctx context.Context, saleID string, sendErr error) error {
 	nextAttempts, status, nextRetryAt := emailRetryState(1)
 
 	_, err := p.db.Exec(ctx, `
