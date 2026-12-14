@@ -15,13 +15,14 @@ ROOT = Path(__file__).resolve().parents[1]
 STOP = set("""
 a ao aos apos as com como da das de do dos e em depois essa esse esta faz fica funciona ocorre no nos o os
 onde ou para pela pelo por qual quais quando quanto quantos quantas que se um uma
-the an and does for how in is of on or to what when where why with work after are
+the an and does for how in is of on or to what when where why with work after are happens defined reach
 """.split())
 ALIASES = {
     "entregar": "entrega", "delivery": "entrega", "deliver": "entrega",
     "envio": "entrega", "enviar": "entrega", "envia": "entrega",
     "stock": "estoque", "inventory": "estoque", "reservation": "reserva",
     "failure": "falha", "failures": "falha", "approved": "aprovado",
+    "approval": "aprovado", "aprovacao": "aprovado", "approve": "aprovado",
     "attempts": "tentativas", "issuance": "emissao", "issue": "emissao",
     "ingresso": "ticket", "ingressos": "ticket", "tickets": "ticket",
     "vendas": "venda", "sales": "venda", "sale": "venda",
@@ -122,6 +123,8 @@ def retrieve(question, root=ROOT, limit=5):
             if matches * 2 < len(terms):
                 continue
             weight = 1.3 if path.endswith(".md") else 1
+            if path in ("docs/domain.md", "docs/flows.md"):
+                weight *= 1.4
             if path.endswith("_test.go"):
                 weight = 0.75
             declaration = re.match(r"^(?:type|func) (?:\([^)]*\) )?(\w+)", body)

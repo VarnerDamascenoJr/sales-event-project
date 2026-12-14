@@ -15,6 +15,7 @@ class RetrievalTests(unittest.TestCase):
             ("Where is TicketDeliveryProcessor defined?", "type TicketDeliveryProcessor struct"),
             ("How does email retry work?", "email_notifications"),
             ("How does check-in work?", "APPROVED"),
+            ("What happens after payment approval?", "COMPLETED"),
             ("Como o worker entrega os ingressos depois do pagamento?", "SALE_COMPLETED"),
         ]
         for question, expected in examples:
