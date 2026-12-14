@@ -15,16 +15,28 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 )
 
+type ticketDeliveryStore interface {
+	// A nil email without an error means the sale needs no delivery.
+	prepareTicketEmail(ctx context.Context, saleID string) (*notification.TicketEmail, error)
+	markTicketEmailSent(ctx context.Context, saleID string) error
+	markTicketEmailFailed(ctx context.Context, saleID string, sendErr error) error
+}
+
 type TicketDeliveryProcessor struct {
-	db     *pgxpool.Pool
-	sender notification.Sender
+	store   ticketDeliveryStore
+	sender  notification.Sender
+	retryDB *pgxpool.Pool
 }
 
 func NewTicketDeliveryProcessor(db *pgxpool.Pool, sender notification.Sender) *TicketDeliveryProcessor {
 	if sender == nil {
 		sender = notification.LogSender{}
 	}
-	return &TicketDeliveryProcessor{db: db, sender: sender}
+	return &TicketDeliveryProcessor{
+		store:   &postgresTicketDeliveryStore{db: db},
+		sender:  sender,
+		retryDB: db,
+	}
 }
 
 func (p *TicketDeliveryProcessor) Handle(ctx context.Context, delivery amqp091.Delivery) error {
@@ -33,20 +45,21 @@ func (p *TicketDeliveryProcessor) Handle(ctx context.Context, delivery amqp091.D
 		metrics.TicketDeliveryTotal.WithLabelValues("invalid_message").Inc()
 		return err
 	}
-	ctx = contextWithEventMetadata(ctx, event.Metadata)
+	return p.deliver(contextWithEventMetadata(ctx, event.Metadata), event)
+}
+
+func (p *TicketDeliveryProcessor) deliver(ctx context.Context, event events.SaleCompleted) (err error) {
 	ctx, span := observability.StartBusinessSpan(ctx, "ticket.delivery",
 		attribute.String("sale.id", event.SaleID),
 		attribute.String("sales_event.id", event.SalesEventID),
 	)
-	var spanErr error
 	defer func() {
-		observability.EndSpan(span, spanErr)
+		observability.EndSpan(span, err)
 	}()
 
 	start := time.Now()
-	ticketEmail, err := p.prepareTicketEmail(ctx, event.SaleID)
+	ticketEmail, err := p.store.prepareTicketEmail(ctx, event.SaleID)
 	if err != nil {
-		spanErr = err
 		metrics.TicketDeliveryTotal.WithLabelValues("failed").Inc()
 		return err
 	}
@@ -65,17 +78,15 @@ func (p *TicketDeliveryProcessor) Handle(ctx context.Context, delivery amqp091.D
 	err = p.sender.SendTickets(emailCtx, *ticketEmail)
 	observability.EndSpan(emailSpan, err)
 	if err != nil {
-		spanErr = err
 		metrics.TicketDeliveryTotal.WithLabelValues("failed").Inc()
 		slog.ErrorContext(ctx, "send ticket email failed", "sale_id", event.SaleID, "recipient", ticketEmail.To, "error", err)
-		if markErr := p.markTicketEmailFailed(ctx, event.SaleID, err); markErr != nil {
+		if markErr := p.store.markTicketEmailFailed(ctx, event.SaleID, err); markErr != nil {
 			slog.ErrorContext(ctx, "mark ticket email failed", "sale_id", event.SaleID, "error", markErr)
 		}
 		return err
 	}
 
-	if err := p.markTicketEmailSent(ctx, event.SaleID); err != nil {
-		spanErr = err
+	if err := p.store.markTicketEmailSent(ctx, event.SaleID); err != nil {
 		metrics.TicketDeliveryTotal.WithLabelValues("failed").Inc()
 		return err
 	}
