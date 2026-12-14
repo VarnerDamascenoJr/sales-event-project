@@ -186,7 +186,7 @@
 - `ProcessPaymentWebhook`
 - `CheckInTicket`
 - `SalesProcessor.persistSale`
-- `TicketDeliveryProcessor.prepareTicketEmail`
+- `postgresTicketDeliveryStore.prepareTicketEmail`
 - `TicketDeliveryProcessor.RetryFailedEmails`
 - `outbox.Publisher.PublishPending`
 - `cmd/migrate.applyMigration`
