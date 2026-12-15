@@ -100,7 +100,8 @@
 - `Fato confirmado`: `internal/httpapi/sales_store.go` concentra a maior parte das regras transacionais de pagamento, check-in e eventos de email.
 - `Fato confirmado`: `internal/worker/sales_processor.go` depende do shape do evento publicado pela API e do schema relacional.
 - `TicketDeliveryProcessor.Handle` decodifica `SALE_COMPLETED` e combina os dados de correlação da mensagem e do evento. O método `deliver` coordena a entrega usando `ticketDeliveryStore` e `notification.Sender`.
-- `postgresTicketDeliveryStore` prepara os ingressos em uma transação antes do envio (`ticket_delivery_issue.go`) e registra o resultado depois dele (`ticket_delivery_status.go`). Quando a venda não está concluída ou o email já está em `SENT`, a preparação retorna um email nulo e o processador ignora a entrega.
+- `prepareTicketEmail` in `ticket_delivery_prepare.go` locks the sale. It skips delivery if the sale status differs from `COMPLETED` or the current notification status is `SENT`. It commits ticket issuance and the pending email together before sending. The worker records the delivery outcome in `ticket_delivery_status.go`.
+- `issueTickets` in `ticket_delivery_issue.go` starts the sequence at one for each ticket type and generates a deterministic ID and QR code for each unit. The PostgreSQL adapter in `ticket_issuance_postgres.go` reads the sale items and inserts the tickets using the caller's transaction. A replay preserves existing rows through the unique key on `(sale_id, ticket_id, sequence)`.
 - `Fato confirmado`: `internal/outbox/publisher.go` depende de `event_type` textual, não de enum forte.
 
 ## Observabilidade e runtime
