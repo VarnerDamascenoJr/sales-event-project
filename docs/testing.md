@@ -20,7 +20,7 @@
 - `internal/worker/ticket_delivery_processor_test.go`
   - verifica mensagem inválida, correlação, ordem de envio e atualização de status, entrega ignorada e falhas de preparação, envio ou persistência sem serviços externos.
 - `internal/worker/ticket_delivery_issue_test.go`
-  - verifica a geração determinística dos identificadores de ingresso.
+  - covers per-type quantities and sequences, deterministic IDs, QR payloads and PNG dimensions, replay, and failures while reading sale items or inserting tickets.
 - `internal/worker/ticket_delivery_retry_test.go`
   - cobre o backoff, o limite de tentativas e o tamanho da mensagem de erro.
 - `cmd/migrate/main_test.go`
