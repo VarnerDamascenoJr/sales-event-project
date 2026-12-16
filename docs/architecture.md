@@ -53,6 +53,7 @@
   - `httpapi.NewRouter(...)`
   - `worker.NewSalesProcessor(db)`
   - `worker.NewTicketDeliveryProcessor(db, sender)`
+  - `worker.NewEmailRetryProcessor(db, sender)`
   - `outbox.NewPublisher(db, broker)`
   - `retention.NewCleaner(db)`
 
@@ -92,7 +93,7 @@
 - consumo de `sale.created` (`internal/worker/sales_processor.go`);
 - consumo de `sale.completed` (`internal/worker/ticket_delivery_processor.go`);
 - publicação da outbox (`internal/outbox/publisher.go`);
-- retry de emails (`cmd/email-retry-worker`, `internal/worker/ticket_delivery_retry.go`);
+- `cmd/email-retry-worker` runs `EmailRetryProcessor` in `internal/worker/ticket_delivery_retry.go`. The PostgreSQL adapter in `internal/worker/email_retry_postgres.go` locks due notifications and reloads existing tickets for the batch.
 - limpeza de retenção (`internal/retention/cleaner.go`).
 
 ## Limites e acoplamentos importantes
