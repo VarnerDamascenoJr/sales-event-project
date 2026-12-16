@@ -40,7 +40,7 @@ func main() {
 	}
 	defer db.Close()
 
-	processor := worker.NewTicketDeliveryProcessor(db, notification.NewSender(notification.SMTPConfig{
+	processor := worker.NewEmailRetryProcessor(db, notification.NewSender(notification.SMTPConfig{
 		Host:     cfg.SMTPHost,
 		Port:     cfg.SMTPPort,
 		Username: cfg.SMTPUsername,

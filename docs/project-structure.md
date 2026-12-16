@@ -110,7 +110,9 @@
 - `SalesProcessor`
   - traduz evento `SALE_CREATED` em reserva persistida.
 - `TicketDeliveryProcessor`
-  - emite QR codes, registra email pendente, envia tickets e fornece a rotina usada pelo worker dedicado de retry.
+  - handles the initial ticket delivery after a completed sale.
+- `EmailRetryProcessor`
+  - retries due notifications using existing tickets. The dedicated retry worker can run independently of the RabbitMQ consumer.
 
 ## `internal/outbox`
 

@@ -22,7 +22,9 @@
 - `internal/worker/ticket_delivery_issue_test.go`
   - covers per-type quantities and sequences, deterministic IDs, QR payloads and PNG dimensions, replay, and failures while reading sale items or inserting tickets.
 - `internal/worker/ticket_delivery_retry_test.go`
-  - cobre o backoff, o limite de tentativas e o tamanho da mensagem de erro.
+  - covers retry scheduling, the attempt limit, error truncation, per-sale correlation and batch behavior on load, send and persistence failures.
+- `tests/integration/email_retry_test.go`
+  - verifies that locked notifications are skipped, successful retries reuse existing tickets and the fifth failure moves a notification to `DEAD_LETTER`.
 - `cmd/migrate/main_test.go`
   - cobre parsing básico do runner de migrations.
 - `internal/observability/*_test.go`

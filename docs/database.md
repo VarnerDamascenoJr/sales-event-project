@@ -187,7 +187,7 @@
 - `CheckInTicket`
 - `SalesProcessor.persistSale`
 - `postgresTicketDeliveryStore.prepareTicketEmail`
-- `TicketDeliveryProcessor.RetryFailedEmails`
+- `EmailRetryProcessor.RetryFailedEmails`
 - `outbox.Publisher.PublishPending`
 - `cmd/migrate.applyMigration`
 
