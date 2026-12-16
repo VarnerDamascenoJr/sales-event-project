@@ -23,9 +23,8 @@ type ticketDeliveryStore interface {
 }
 
 type TicketDeliveryProcessor struct {
-	store   ticketDeliveryStore
-	sender  notification.Sender
-	retryDB *pgxpool.Pool
+	store  ticketDeliveryStore
+	sender notification.Sender
 }
 
 func NewTicketDeliveryProcessor(db *pgxpool.Pool, sender notification.Sender) *TicketDeliveryProcessor {
@@ -33,9 +32,8 @@ func NewTicketDeliveryProcessor(db *pgxpool.Pool, sender notification.Sender) *T
 		sender = notification.LogSender{}
 	}
 	return &TicketDeliveryProcessor{
-		store:   &postgresTicketDeliveryStore{db: db},
-		sender:  sender,
-		retryDB: db,
+		store:  &postgresTicketDeliveryStore{db: db},
+		sender: sender,
 	}
 }
 
