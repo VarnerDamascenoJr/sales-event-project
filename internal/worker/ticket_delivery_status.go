@@ -4,7 +4,7 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const (
@@ -15,8 +15,21 @@ const (
 	maxEmailRetryAttempts = 5
 )
 
+// Both the initial delivery pool and the locked retry transaction execute these updates.
+type emailStatusExecer interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}
+
 func (p *postgresTicketDeliveryStore) markTicketEmailSent(ctx context.Context, saleID string) error {
-	_, err := p.db.Exec(ctx, `
+	return recordEmailSent(ctx, p.db, saleID)
+}
+
+func (p *postgresTicketDeliveryStore) markTicketEmailFailed(ctx context.Context, saleID string, sendErr error) error {
+	return recordEmailFailure(ctx, p.db, saleID, 1, sendErr.Error())
+}
+
+func recordEmailSent(ctx context.Context, db emailStatusExecer, saleID string) error {
+	_, err := db.Exec(ctx, `
 		UPDATE email_notifications
 		SET status = $2,
 		    error_message = NULL,
@@ -29,7 +42,7 @@ func (p *postgresTicketDeliveryStore) markTicketEmailSent(ctx context.Context, s
 		return err
 	}
 
-	_, err = p.db.Exec(ctx, `
+	_, err = db.Exec(ctx, `
 		UPDATE issued_tickets
 		SET emailed_at = NOW()
 		WHERE sale_id = $1
@@ -37,10 +50,10 @@ func (p *postgresTicketDeliveryStore) markTicketEmailSent(ctx context.Context, s
 	return err
 }
 
-func (p *postgresTicketDeliveryStore) markTicketEmailFailed(ctx context.Context, saleID string, sendErr error) error {
-	nextAttempts, status, nextRetryAt := emailRetryState(1)
+func recordEmailFailure(ctx context.Context, db emailStatusExecer, saleID string, attempt int, reason string) error {
+	nextAttempts, status, nextRetryAt := emailRetryState(attempt)
 
-	_, err := p.db.Exec(ctx, `
+	_, err := db.Exec(ctx, `
 		UPDATE email_notifications
 		SET status = $2,
 		    attempts = attempts + 1,
@@ -48,30 +61,9 @@ func (p *postgresTicketDeliveryStore) markTicketEmailFailed(ctx context.Context,
 		    next_retry_at = $4,
 		    updated_at = NOW()
 		WHERE sale_id = $1
-	`, saleID, status, trimEmailError(sendErr.Error()), nextRetryAt)
+	`, saleID, status, trimEmailError(reason), nextRetryAt)
 	if err == nil && status == emailStatusDeadLetter {
-		slog.Warn("email notification moved to dead letter", "sale_id", saleID, "attempts", nextAttempts)
+		slog.WarnContext(ctx, "email notification moved to dead letter", "sale_id", saleID, "attempts", nextAttempts)
 	}
-	return err
-}
-
-func markTicketEmailSentTx(ctx context.Context, tx pgx.Tx, saleID string) error {
-	if _, err := tx.Exec(ctx, `
-		UPDATE email_notifications
-		SET status = $2,
-		    error_message = NULL,
-		    sent_at = NOW(),
-		    next_retry_at = NOW(),
-		    updated_at = NOW()
-		WHERE sale_id = $1
-	`, saleID, emailStatusSent); err != nil {
-		return err
-	}
-
-	_, err := tx.Exec(ctx, `
-		UPDATE issued_tickets
-		SET emailed_at = NOW()
-		WHERE sale_id = $1
-	`, saleID)
 	return err
 }
