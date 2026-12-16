@@ -27,7 +27,7 @@ func TestEmailRetryMovesPersistentFailureToDeadLetter(t *testing.T) {
 	issuedTicketID := uuid.NewString()
 	seedFailedEmailRetry(t, ctx, db, saleID, customerID, issuedTicketID)
 
-	processor := worker.NewTicketDeliveryProcessor(db, failingTicketSender{
+	processor := worker.NewEmailRetryProcessor(db, failingTicketSender{
 		err: errors.New("smtp unavailable for retry smoke"),
 	})
 	if err := processor.RetryFailedEmails(ctx, 10); err != nil {
@@ -44,6 +44,73 @@ func TestEmailRetryMovesPersistentFailureToDeadLetter(t *testing.T) {
 	if !strings.Contains(message, "smtp unavailable") {
 		t.Fatalf("expected stored retry error message, got %q", message)
 	}
+}
+
+func TestEmailRetrySkipsLockedRowsAndSendsExistingTicketsOnce(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	db := connectDB(t, ctx)
+	defer db.Close()
+
+	saleID := uuid.NewString()
+	customerID := "rc-" + uuid.NewString()
+	ticketID := uuid.NewString()
+	seedFailedEmailRetry(t, ctx, db, saleID, customerID, ticketID)
+	sender := &recordingRetrySender{}
+	processor := worker.NewEmailRetryProcessor(db, sender)
+
+	lock, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Rollback(ctx) }()
+	if _, err := lock.Exec(ctx, `SELECT sale_id FROM email_notifications WHERE sale_id = $1 FOR UPDATE`, saleID); err != nil {
+		t.Fatal(err)
+	}
+	if err := processor.RetryFailedEmails(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	if len(sender.emails) != 0 {
+		t.Fatal("retried a notification locked by another worker")
+	}
+	if err := lock.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	// The second pass must skip the notification marked SENT by the first.
+	for i := 0; i < 2; i++ {
+		if err := processor.RetryFailedEmails(ctx, 10); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(sender.emails) != 1 {
+		t.Fatalf("expected one retry, got %d", len(sender.emails))
+	}
+	email := sender.emails[0]
+	if email.To != customerID+"@example.com" || len(email.Tickets) != 1 {
+		t.Fatal("unexpected retry recipient or ticket count")
+	}
+	ticket := email.Tickets[0]
+	if ticket.ID != ticketID || ticket.QRPayload != "issued_ticket:"+ticketID || len(ticket.QRCodePNG) == 0 {
+		t.Fatal("retry did not reuse the issued ticket and rebuild its QR code")
+	}
+	status, attempts, message := emailRetryStateForSale(t, ctx, db, saleID)
+	if status != "SENT" || attempts != 4 || message != "" {
+		t.Fatalf("unexpected retry state: %s, attempts=%d, message=%q", status, attempts, message)
+	}
+	var emailed bool
+	if err := db.QueryRow(ctx, `SELECT emailed_at IS NOT NULL FROM issued_tickets WHERE id = $1`, ticketID).Scan(&emailed); err != nil || !emailed {
+		t.Fatalf("expected ticket email timestamp, emailed=%v err=%v", emailed, err)
+	}
+}
+
+type recordingRetrySender struct {
+	emails []notification.TicketEmail
+}
+
+func (s *recordingRetrySender) SendTickets(_ context.Context, email notification.TicketEmail) error {
+	s.emails = append(s.emails, email)
+	return nil
 }
 
 type failingTicketSender struct {
