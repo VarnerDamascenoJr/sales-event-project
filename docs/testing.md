@@ -18,7 +18,11 @@
 - `internal/retention/cleaner_test.go`
   - cobre retenção com fake DB.
 - `internal/worker/ticket_delivery_processor_test.go`
-  - verifica mensagem inválida, correlação, ordem de envio e atualização de status, entrega ignorada e falhas de preparação, envio ou persistência sem serviços externos.
+  - tests sender selection and the AMQP handler. Invalid messages must stop before preparation. Valid messages carry correlation metadata through delivery and return any delivery error.
+- `internal/worker/ticket_delivery_workflow_test.go`
+  - exercises delivery with a decoded `SaleCompleted` event. Checks skipped and successful deliveries, operation order, email contents, and error handling when preparation, sending or status updates fail.
+- `internal/worker/ticket_delivery_helpers_test.go`
+  - provides the shared email fixture and a spy that records store and sender calls without PostgreSQL, RabbitMQ or SMTP.
 - `internal/worker/ticket_delivery_issue_test.go`
   - covers per-type quantities and sequences, deterministic IDs, QR payloads and PNG dimensions, replay, and failures while reading sale items or inserting tickets.
 - `internal/worker/ticket_delivery_retry_test.go`
