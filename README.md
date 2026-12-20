@@ -2,12 +2,12 @@
 
 [![Continuous Integration](https://github.com/VarnerDamascenoJr/sales-event-project/actions/workflows/ci.yml/badge.svg)](https://github.com/VarnerDamascenoJr/sales-event-project/actions/workflows/ci.yml)
 
-Backend moderno em Go usando Gin, RabbitMQ, PostgreSQL, Prometheus, Loki e Grafana.
+Sales Event is a Go backend for ticket sales built with Gin, RabbitMQ, PostgreSQL, Prometheus, Loki, and Grafana.
 
-O projeto modela uma venda de ingressos como fluxo orientado a eventos:
+A ticket sale follows an event-driven workflow.
 
 ```text
-Cliente -> Gin API -> RabbitMQ -> Worker Go -> PostgreSQL
+Client -> Gin API -> RabbitMQ -> Go Worker -> PostgreSQL
                               \-> Email Retry Worker
                               \-> Prometheus -> Grafana
 ```
@@ -18,34 +18,33 @@ Run `python3 scripts/rag.py "Where is TicketDeliveryProcessor defined?"` to find
 relevant source files and line numbers. The [project RAG guide](docs/rag.md)
 covers evidence retrieval, Codex prompts and cited answers with a local model.
 
-## Convencoes de correlacao
+## Correlation conventions
 
-Este projeto adota as convencoes compartilhadas do portfolio para
-`X-Request-ID`, `X-Correlation-ID`, `X-Transaction-ID`, metadados de eventos,
-logs e traces. A fonte de verdade esta no documento
-[`portfolio-correlation-conventions.md`](https://github.com/VarnerDamascenoJr/OptiFlow/blob/main/docs/portfolio-correlation-conventions.md).
+The project follows the shared [cross-project correlation conventions](https://github.com/VarnerDamascenoJr/OptiFlow/blob/main/docs/observability.md#correlação)
+for `X-Request-ID`, `X-Correlation-ID`, `X-Transaction-ID`, event metadata,
+logs, and traces.
 
-## Componentes
+## Components
 
-- `cmd/api`: API HTTP em Gin. Valida a venda, publica `SALE_CREATED`, cria intents de pagamento, recebe webhooks assinados de pagamento e grava eventos na outbox.
-- `cmd/worker`: consumidor RabbitMQ e publicador de outbox. Processa `SALE_CREATED`, reserva ingressos, publica eventos pendentes da outbox, consome `SALE_COMPLETED`, emite tickets únicos com QR Code e tenta enviar o email ao comprador.
-- `cmd/email-retry-worker`: worker dedicado ao retry de notificacoes de email com status `FAILED`.
-- `cmd/optiflow-export`: exportador de historico operacional para cenarios do OptiFlow.
-- `cmd/analytics-export`: exportador analitico de eventos e janelas para estudos estatisticos.
-- `migrations`: migrations versionadas para schema e seed local.
-- `deployments/prometheus`: configuração de scrape da API, do worker e do worker de retry de email.
-- `deployments/loki` e `deployments/promtail`: coleta e armazenamento de logs dos containers.
-- `deployments/grafana`: datasources e dashboard provisionados.
+- `cmd/api` runs the Gin HTTP API. It validates sales, publishes `SALE_CREATED`, creates payment intents, receives signed payment webhooks, and writes events to the outbox.
+- `cmd/worker` consumes RabbitMQ messages and publishes pending outbox events. It reserves tickets when it receives `SALE_CREATED`. When it receives `SALE_COMPLETED`, it issues individual tickets with unique QR codes and attempts to email them to the buyer.
+- `cmd/email-retry-worker` retries email notifications with the `FAILED` status.
+- `cmd/optiflow-export` exports operational history for OptiFlow scenarios.
+- `cmd/analytics-export` exports events and time windows for statistical analysis.
+- `migrations` contains versioned schema migrations and local seed data.
+- `deployments/prometheus` configures scraping for the API, the sales worker, and the email retry worker.
+- `deployments/loki` and `deployments/promtail` configure container log storage and collection.
+- `deployments/grafana` provisions data sources and the dashboard.
 
-## Como rodar
+## Run locally
 
 ```bash
 docker compose up --build
 ```
 
-O serviço `migrate` aplica as migrations antes da API, do worker e do worker de retry de email iniciarem.
+The `migrate` service applies the database migrations before the API, sales worker, and email retry worker start.
 
-Serviços principais:
+### Local services
 
 - API: `http://localhost:8080`
 - RabbitMQ Management: `http://localhost:15672` (`guest` / `guest`)
@@ -54,56 +53,52 @@ Serviços principais:
 - Loki: `http://localhost:3100`
 - Grafana: `http://localhost:3000` (`admin` / `admin`)
 
-Para a demonstracao integrada do portfolio, use a plataforma
-`operational-observability-platform` como backend de Tempo/Loki/Prometheus e
-suba este projeto com OTEL apontando para o Collector compartilhado. O roteiro
-esta em
-[`docs/observability-platform-integration.md`](docs/observability-platform-integration.md).
-O guia final de execucao local dos tres projetos esta em
-[`portfolio-local-execution.md`](https://github.com/VarnerDamascenoJr/OptiFlow/blob/main/docs/portfolio-local-execution.md),
-e os diagramas finais estao em
-[`portfolio-architecture-diagrams.md`](https://github.com/VarnerDamascenoJr/OptiFlow/blob/main/docs/portfolio-architecture-diagrams.md).
-O export de dados para o OptiFlow esta em
-[`docs/optiflow-export.md`](docs/optiflow-export.md).
-O export analitico para estudos estatisticos esta em
-[`docs/analytics-export.md`](docs/analytics-export.md).
-A modelagem do funil de conversao com incerteza esta em
-[`docs/funnel-conversion.md`](docs/funnel-conversion.md).
-A analise de tempo ate eventos com censura esta em
-[`docs/survival-analysis.md`](docs/survival-analysis.md).
+For the integrated portfolio demo, use the Tempo, Loki, and Prometheus instances
+from `operational-observability-platform`. Start Sales Event with OpenTelemetry
+configured to send data to the shared Collector. Follow the
+[observability integration guide](docs/observability-platform-integration.md).
 
-## Gerar massa analitica de demo
+The [end-to-end test](https://github.com/VarnerDamascenoJr/OptiFlow/blob/main/docs/portfolio-e2e.md)
+covers all four projects. See the [integration diagrams](https://github.com/VarnerDamascenoJr/OptiFlow/blob/main/docs/integrations.md)
+and the [open Sales Event test cases](docs/testing.md#open-e2e-issues).
 
-Para recriar uma massa rica para o `react-dash`, suba a stack local e rode:
+- [Export sales data to OptiFlow](docs/optiflow-export.md)
+- [Export analytics data for statistical studies](docs/analytics-export.md)
+- [Model conversion funnel uncertainty](docs/funnel-conversion.md)
+- [Analyze time to event with censored observations](docs/survival-analysis.md)
+
+## Generate demo data for analytics
+
+Start the local stack and run the following command to generate a sample dataset for `react-dash`.
 
 ```bash
 scripts/generate-analytics-demo-data.sh --sales 50 --reset-demo-inventory
 ```
 
-O script gera vendas General/VIP, pagamentos aprovados e falhos, eventos de
-email e check-ins. Ele imprime um resumo JSON final com as contagens geradas.
-Por padrao, usa as chaves locais seedadas `dev-payment-provider-key` e
-`dev-check-in-key`; valores sensiveis sao redigidos no resumo.
+The script generates General and VIP ticket sales, approved and failed payments,
+email events, and check-ins. It prints a JSON summary with counts for each.
+By default, it uses the seeded local keys `dev-payment-provider-key` and
+`dev-check-in-key`. It redacts sensitive values in the summary.
 
-Controles uteis:
+### Script options
 
-- `--sales`: quantidade de vendas a criar;
-- `--failed-payment-rate`: fracao de pagamentos falhos, entre `0` e `1`;
-- `--check-ins`: quantidade maxima de tickets emitidos a validar no evento;
-- `--no-email-events`: desativa webhooks de email;
-- `--reset-demo-inventory`: restaura estoque demo sem apagar vendas antigas;
-- `--api-base-url`: base da API local, por padrao `http://localhost:8080`.
+- `--sales` sets the number of sales to create.
+- `--failed-payment-rate` sets the fraction of payments that fail, from `0` to `1`.
+- `--check-ins` limits how many issued tickets to check in at the event.
+- `--no-email-events` disables email webhooks.
+- `--reset-demo-inventory` restores the demo inventory and keeps existing sales.
+- `--api-base-url` sets the local API base URL. It defaults to `http://localhost:8080`.
 
-Depois de gerar dados, valide o export:
+After generating the data, verify the analytics export.
 
 ```bash
 curl -sS -H 'X-API-Key: dev-support-key' \
   'http://localhost:8080/analytics/export?salesEventId=11111111-1111-1111-1111-111111111111&limit=10000'
 ```
 
-## Criar venda
+## Create a sale
 
-As migrations já criam um evento publicado e dois tickets para teste local.
+The migrations seed one published event and two ticket types for local testing.
 
 ```bash
 curl -X POST http://localhost:8080/sales \
@@ -123,7 +118,7 @@ curl -X POST http://localhost:8080/sales \
   }'
 ```
 
-Resposta esperada:
+**Expected response**
 
 ```json
 {
@@ -132,11 +127,11 @@ Resposta esperada:
 }
 ```
 
-Depois disso, o worker consome `SALE_CREATED`, reserva os ingressos e grava a venda como `PENDING_PAYMENT`.
+The worker then consumes `SALE_CREATED`, reserves the tickets, and saves the sale with the status `PENDING_PAYMENT`.
 
-## Criar intencao de pagamento
+## Create a payment intent
 
-Use o `saleId` retornado na criação da venda. Em vez de confirmar o pagamento direto, a API agora cria uma intencao de pagamento para o provider.
+Replace `generated-sale-uuid` with the `saleId` returned when you created the sale. The API creates a payment intent for the provider. The provider confirms the payment in a separate step.
 
 ```bash
 curl -X POST http://localhost:8080/sales/generated-sale-uuid/payment-intents \
@@ -147,7 +142,7 @@ curl -X POST http://localhost:8080/sales/generated-sale-uuid/payment-intents \
   }'
 ```
 
-Resposta esperada:
+**Expected response**
 
 ```json
 {
@@ -161,9 +156,14 @@ Resposta esperada:
 }
 ```
 
-## Confirmar pagamento por webhook
+## Confirm a payment via webhook
 
-Quando o provider confirma o pagamento, ele envia um webhook assinado. A API valida a assinatura, grava a venda como `COMPLETED` ou `FAILED` e registra `SALE_COMPLETED` ou `SALE_FAILED` na outbox dentro da mesma transação. O worker publica esse evento no RabbitMQ, consome a mensagem, cria `issued_tickets` e envia os QR Codes por email.
+The payment provider sends a signed webhook with the payment result. The API
+verifies the signature, sets the sale status to `COMPLETED` or `FAILED`, and
+writes the corresponding `SALE_COMPLETED` or `SALE_FAILED` event to the outbox
+in the same transaction. The worker publishes outbox events to RabbitMQ.
+When it consumes `SALE_COMPLETED`, it creates records in `issued_tickets`
+and emails the QR codes to the buyer.
 
 ```bash
 PAYLOAD='{
@@ -184,7 +184,7 @@ curl -X POST http://localhost:8080/webhooks/payments \
   -d "$PAYLOAD"
 ```
 
-Resposta esperada:
+**Expected response**
 
 ```json
 {
@@ -199,9 +199,11 @@ Resposta esperada:
 }
 ```
 
-Para simular falha de pagamento, envie `"status": "FAILED"` no webhook. Nesse caso, a venda vira `FAILED` e a reserva dos ingressos volta para o estoque.
+To simulate a failed payment, send `"status": "FAILED"` in the webhook payload. The sale status changes to `FAILED`, and the reserved tickets return to inventory.
 
-Se `SMTP_HOST` não estiver configurado, o worker apenas registra no log que o envio foi ignorado. Para envio real, configure:
+If `SMTP_HOST` is unset, the worker logs that it skipped email delivery.
+To send email, configure SMTP. Review the related provider, webhook, metrics,
+rate limit, and retry settings for your environment.
 
 - `SMTP_HOST`
 - `SMTP_PORT`
@@ -220,14 +222,14 @@ Se `SMTP_HOST` não estiver configurado, o worker apenas registra no log que o e
 - `EMAIL_RETRY_METRICS_HOST`
 - `EMAIL_RETRY_METRICS_PORT`
 
-## Retencao de dados temporarios
+## Temporary data retention
 
-O worker tambem executa uma limpeza periodica para reduzir dados operacionais que nao precisam ficar no banco para sempre:
+The worker periodically removes temporary operational data from the database.
 
-- `outbox_events` publicados ha mais de `RETENTION_PUBLISHED_OUTBOX_MAX_AGE`.
-- `email_notifications` com status `SENT` ha mais de `RETENTION_SENT_EMAIL_MAX_AGE`.
+- It deletes published `outbox_events` records older than `RETENTION_PUBLISHED_OUTBOX_MAX_AGE`.
+- It deletes `email_notifications` records that have been in the `SENT` state longer than `RETENTION_SENT_EMAIL_MAX_AGE`.
 
-Valores padrao:
+### Default retention settings
 
 ```env
 RETENTION_ENABLED=true
@@ -236,17 +238,20 @@ RETENTION_PUBLISHED_OUTBOX_MAX_AGE=720h
 RETENTION_SENT_EMAIL_MAX_AGE=2160h
 ```
 
-Vendas, pagamentos, tickets emitidos e check-ins nao sao apagados por essa rotina, porque fazem parte do historico comercial e de auditoria do evento.
+The cleanup routine keeps sales, payments, issued tickets, and check-ins as part of the event’s business history and audit trail.
 
-## Retry de email
+## Email retries
 
-Quando o envio do ticket por email falha, o worker principal registra o erro em `email_notifications` e agenda novas tentativas. O reenvio fica em um processo separado, `cmd/email-retry-worker`, que pode ser iniciado, parado e observado sem interromper o consumo principal de vendas e tickets.
+When ticket delivery by email fails, the main worker records the error in
+`email_notifications` and schedules a retry. A separate process,
+`cmd/email-retry-worker`, handles retries. You can start, stop, and monitor
+it independently while the main worker continues processing sales and tickets.
 
-- `FAILED`: falhou e entrara em retry depois de `next_retry_at`.
-- `DEAD_LETTER`: excedeu o limite de tentativas.
-- `SENT`: envio concluido.
+- `FAILED` means delivery failed and the worker will retry after `next_retry_at`.
+- `DEAD_LETTER` means the notification reached the retry limit.
+- `SENT` means the worker sent the email successfully.
 
-Configuracao:
+### Retry settings
 
 ```env
 EMAIL_RETRY_ENABLED=true
@@ -255,18 +260,18 @@ EMAIL_RETRY_METRICS_HOST=0.0.0.0
 EMAIL_RETRY_METRICS_PORT=9092
 ```
 
-O retry usa backoff exponencial, limitado a 1 hora. Depois de 5 tentativas sem sucesso, a notificacao vira `DEAD_LETTER`.
+The worker uses exponential backoff with a maximum delay of one hour. After five failed attempts, it marks the notification as `DEAD_LETTER`.
 
-## Eventos de email
+## Email events
 
-O sistema tambem aceita eventos de provider por webhook para acompanhar o ciclo do email depois do envio:
+Email providers can send webhook events to track what happens after the worker sends an email.
 
 - `DELIVERED`
 - `OPENED`
 - `CLICKED`
 - `BOUNCED`
 
-Endpoint:
+The following request records an email open.
 
 ```bash
 curl -X POST http://localhost:8080/webhooks/email-events \
@@ -280,9 +285,11 @@ curl -X POST http://localhost:8080/webhooks/email-events \
   }'
 ```
 
-Esses eventos atualizam `email_notifications` para refletir entrega, abertura, clique ou bounce. Retentativa automatica continua sendo usada apenas para falha de envio, nao para falta de abertura.
+These events update `email_notifications` to track deliveries, opens, clicks,
+and bounces. Only a sending failure triggers an automatic retry. An unopened
+email does not trigger a retry.
 
-O ambiente agora fica preparado para provider externo por configuracao:
+### External provider settings
 
 ```env
 EMAIL_PROVIDER=generic
@@ -297,42 +304,48 @@ EMAIL_RETRY_METRICS_HOST=0.0.0.0
 EMAIL_RETRY_METRICS_PORT=9092
 ```
 
-Primeira versao:
+### Supported provider
 
-- `generic`: payload interno simples, bom para desenvolvimento e para adaptar depois.
+- `generic` uses a simple internal payload for development that you can adapt to other providers.
 
-Proximos adapters naturais:
+### Potential future adapters
 
 - `sendgrid`
 - `ses`
 - `mailgun`
 - `postmark`
 
-## Autenticacao local
+## Local authentication
 
-Alguns endpoints usam API Key no header `X-API-Key`. As migrations criam chaves locais para desenvolvimento:
+Some endpoints require an API key in the `X-API-Key` header. The migrations create the following development keys.
 
-- `dev-admin-key`: role `ADMIN`.
-- `dev-support-key`: role `SUPPORT`.
-- `dev-check-in-key`: role `CHECK_IN`.
-- `dev-payment-provider-key`: role `PAYMENT_PROVIDER`.
+| Local API key | Role |
+| --- | --- |
+| `dev-admin-key` | `ADMIN` |
+| `dev-support-key` | `SUPPORT` |
+| `dev-check-in-key` | `CHECK_IN` |
+| `dev-payment-provider-key` | `PAYMENT_PROVIDER` |
 
-Permissoes iniciais:
+### Endpoint permissions
 
-- `POST /sales`: publico.
-- `POST /sales/:saleId/payment-intents`: publico.
-- `POST /sales/:saleId/payments`: `PAYMENT_PROVIDER` ou `ADMIN`.
-- `POST /webhooks/payments`: webhook assinado por `PAYMENT_WEBHOOK_SECRET`.
-- `GET /sales-events/:salesEventId/sales`: `SUPPORT` ou `ADMIN`.
-- `GET /sales-events/:salesEventId/sales/:saleId`: `SUPPORT` ou `ADMIN`.
-- `POST /sales-events/:salesEventId/check-ins`: `CHECK_IN` ou `ADMIN`.
-- `/healthz`: publico.
-- `/metrics`: publico em `development` por padrao e protegido por `ADMIN` nos ambientes mais fechados.
-- metricas do worker: use `WORKER_METRICS_HOST=127.0.0.1` fora de desenvolvimento para deixá-las apenas na rede interna da máquina/container.
+| Endpoint | Access |
+| --- | --- |
+| `POST /sales` | Public |
+| `POST /sales/:saleId/payment-intents` | Public |
+| `POST /sales/:saleId/payments` | `PAYMENT_PROVIDER` or `ADMIN` |
+| `POST /webhooks/payments` | Webhook signed with `PAYMENT_WEBHOOK_SECRET` |
+| `GET /sales-events/:salesEventId/sales` | `SUPPORT` or `ADMIN` |
+| `GET /sales-events/:salesEventId/sales/:saleId` | `SUPPORT` or `ADMIN` |
+| `POST /sales-events/:salesEventId/check-ins` | `CHECK_IN` or `ADMIN` |
+| `/healthz` | Public |
+| `/metrics` | Public by default in `development`. Restricted to `ADMIN` in environments with metrics protection enabled. |
 
-## Validar entrada
+Outside development, set `WORKER_METRICS_HOST=127.0.0.1` to restrict worker
+metrics to the local machine or container.
 
-Depois que o ticket é emitido, o QR Code contém um payload no formato `issued_ticket:{issuedTicketId}`. Use esse valor no check-in do evento:
+## Check in a ticket
+
+Each issued ticket has a QR code that encodes `issued_ticket:{issuedTicketId}`. Send that value as `ticketCode` when checking in at the event.
 
 ```bash
 curl -X POST http://localhost:8080/sales-events/11111111-1111-1111-1111-111111111111/check-ins \
@@ -343,7 +356,7 @@ curl -X POST http://localhost:8080/sales-events/11111111-1111-1111-1111-11111111
   }'
 ```
 
-Resposta esperada:
+**Expected response**
 
 ```json
 {
@@ -359,49 +372,48 @@ Resposta esperada:
 }
 ```
 
-O mesmo ticket nao pode entrar duas vezes. A tabela `ticket_check_ins` tem uma restricao unica por `issued_ticket_id`, entao leituras duplicadas do mesmo QR Code retornam conflito.
+Each ticket can be checked in only once. The `ticket_check_ins` table enforces a unique constraint on `issued_ticket_id`, so scanning the same QR code again returns a conflict response.
 
-## Consultar vendas
+## Query sales
 
-Listar vendas de um evento:
+List sales for an event.
 
 ```bash
 curl 'http://localhost:8080/sales-events/11111111-1111-1111-1111-111111111111/sales?page=1&pageSize=20&status=COMPLETED' \
   -H 'X-API-Key: dev-support-key'
 ```
 
-Filtros disponíveis:
+### Query parameters
 
-- `page`: página atual. Padrão: `1`.
-- `pageSize`: tamanho da página. Padrão: `20`, máximo: `100`.
-- `status`: `PENDING_PAYMENT`, `COMPLETED` ou `FAILED`.
-- `eventName`: filtro parcial pelo nome do evento.
+- `page` selects the current page. The default is `1`.
+- `pageSize` sets the number of results per page. The default is `20` and the maximum is `100`.
+- `status` filters by `PENDING_PAYMENT`, `COMPLETED`, or `FAILED`.
+- `eventName` matches part of the event name.
 
-Buscar uma venda específica dentro de um evento:
+To retrieve a specific sale for an event, include the sale ID in the URL.
 
 ```bash
 curl 'http://localhost:8080/sales-events/11111111-1111-1111-1111-111111111111/sales/generated-sale-uuid' \
   -H 'X-API-Key: dev-support-key'
 ```
 
-Validar o export analitico com a chave local de suporte:
+Run the smoke test to verify the analytics export with the local support key.
 
 ```bash
 scripts/smoke-analytics-export-api-key.sh
 ```
 
-O script usa `SALES_SUPPORT_API_KEY=dev-support-key` por padrao e tambem
-confirma que uma chave invalida retorna `401`.
+The script defaults to `SALES_SUPPORT_API_KEY=dev-support-key` and checks that an invalid key returns `401`.
 
-## Observabilidade
+## Observability
 
-Endpoints:
+### Metrics endpoints
 
 - API: `http://localhost:8080/metrics`
 - Worker: `http://localhost:9091/metrics`
 - Email Retry Worker: `http://localhost:9092/metrics`
 
-Métricas principais:
+### Key metrics
 
 - `http_requests_total`
 - `http_request_duration_seconds`
@@ -417,16 +429,16 @@ Métricas principais:
 - `issued_tickets_total`
 - `check_ins_created_total`
 
-Logs:
+### Logs and dashboards
 
-- Os serviços Go escrevem logs estruturados em JSON.
-- Campos sensiveis como email/recipient/segredos sao redigidos nos logs.
-- Promtail coleta logs dos containers Docker e envia para Loki.
-- Grafana tem datasources de Prometheus e Loki provisionados.
-- Dashboard de jornada de negocio: `http://localhost:3000/d/sales-business-journey/sales-business-journey`.
-- Roteiro do dashboard: `docs/business-journey-dashboard.md`.
+- The Go services write structured JSON logs.
+- The services redact sensitive fields such as email addresses, recipients, and secrets.
+- Promtail collects logs from Docker containers and forwards them to Loki.
+- Grafana comes with Prometheus and Loki data sources.
+- Open the business journey dashboard at `http://localhost:3000/d/sales-business-journey/sales-business-journey`.
+- See the [dashboard walkthrough](docs/business-journey-dashboard.md).
 
-Consultas úteis no Grafana Explore:
+### Grafana Explore queries
 
 ```logql
 {service="api"}
@@ -439,7 +451,7 @@ Consultas úteis no Grafana Explore:
 {service=~"api|worker|email-retry-worker"} | json | transaction_id="sale-uuid"
 ```
 
-Consultas úteis em Prometheus:
+### Prometheus queries
 
 ```promql
 sum by (status, provider) (payments_processed_total)
@@ -449,110 +461,116 @@ sum by (queue, status) (worker_messages_processed_total)
 histogram_quantile(0.95, sum by (le, queue) (rate(worker_message_processing_duration_seconds_bucket[5m])))
 ```
 
-## Testes
+## Tests
 
-Os testes unitários ficam próximos do pacote testado, seguindo o padrão comum em Go.
+Unit tests live alongside the Go packages they cover. Run them with the following command.
 
 ```bash
 make test
 ```
 
-## Qualidade de código
+## Code quality
 
-Formatar e corrigir problemas simples:
+Format the code and apply automatic fixes.
 
 ```bash
 make lint-fix
 ```
 
-Rodar lint sem alterar arquivos:
+Run the linter without changing files.
 
 ```bash
 make lint
 ```
 
-Instalar o hook local de pre-commit:
+Install the local pre-commit hook.
 
 ```bash
 make install-hooks
 ```
 
-O hook roda `make lint-fix` e `make test`. Se algum arquivo for alterado automaticamente, o commit é interrompido para você revisar e adicionar as mudanças.
+The hook runs `make lint-fix` and `make test`. If it changes any files, it stops the commit so you can review and stage the changes.
 
-Rodar o fluxo de integração com Docker Compose:
+### Run integration tests with Docker Compose
 
 ```bash
 make test-integration
 ```
 
-Esse teste sobe `postgres`, `rabbitmq`, `migrate`, `api` e `worker`, aplica as migrations versionadas, cria uma venda real, aguarda a reserva assíncrona, cria a intencao de pagamento, confirma o pagamento por webhook assinado, aguarda emissão de tickets/QR Code, valida o check-in e verifica que o mesmo QR Code nao entra duas vezes. Ele também cobre falha de pagamento restaurando estoque.
+The integration test starts `postgres`, `rabbitmq`, `migrate`, `api`, and `worker`
+and applies the versioned migrations. It creates a sale, waits for the worker
+to reserve tickets, creates a payment intent, and confirms payment with a
+signed webhook. It then waits for ticket and QR code issuance, checks in a
+ticket, and verifies that a second scan of the same QR code fails. It also
+checks that a failed payment restores inventory.
 
-Rodar cenarios controlados de falha para demonstracao operacional:
+### Run controlled failure scenarios for an operations demo
 
 ```bash
 scripts/run-failure-scenarios.sh
 ```
 
-O roteiro cobre pagamento duplicado, consumidor atrasado, falha persistente de
-email e retry/dead-letter da outbox. Consulte
-[`docs/failure-scenarios.md`](docs/failure-scenarios.md) para rodar cenarios
-individuais e conferir as evidencias esperadas.
+The script covers duplicate payments, delayed consumers, persistent email
+failures, and outbox retries and dead-letter handling. See the
+[failure scenarios guide](docs/failure-scenarios.md) for instructions on
+running individual scenarios and checking the expected results.
 
-Aplicar migrations manualmente:
+### Apply migrations manually
 
 ```bash
 make migrate
 ```
 
-Estrutura atual:
+### Project structure
 
-- `internal/httpapi/router_test.go`: testa handlers Gin, validações HTTP e publicação de eventos usando fakes.
-- `internal/httpapi/sales_store.go`: isola o SQL em um store Postgres, deixando o router testável sem banco real.
-- `internal/notification`: monta e envia o email com anexos PNG de QR Code.
+- `internal/httpapi/router_test.go` tests Gin handlers, HTTP validation, and event publishing with fakes.
+- `internal/httpapi/sales_store.go` isolates SQL in a PostgreSQL store so you can test the router without a live database.
+- `internal/notification` builds and sends emails with QR codes attached as PNG files.
 
-## Eventos iniciais
+## Core events
 
-- `SALE_CREATED`: publicado pela API após validação.
-- `SALE_COMPLETED`: registrado na outbox e publicado no RabbitMQ quando o pagamento é aprovado.
-- `SALE_FAILED`: registrado na outbox quando a reserva ou pagamento falha.
+- The API publishes `SALE_CREATED` after validating the sale.
+- When payment succeeds, the API records `SALE_COMPLETED` in the outbox and the worker publishes it to RabbitMQ.
+- When a reservation or payment fails, the system records `SALE_FAILED` in the outbox.
 
-Contrato de contexto RabbitMQ:
+### RabbitMQ message context
 
-- Headers AMQP:
+- AMQP headers
   - `x-request-id`
   - `x-correlation-id`
   - `x-transaction-id`
-- Payload:
-  - `SALE_CREATED` inclui `metadata.requestId`, `metadata.correlationId` e
-    `metadata.transactionId`.
-  - `SALE_COMPLETED` inclui o mesmo bloco `metadata` recuperado da venda.
-  - `SALE_FAILED` inclui `metadata` no payload persistido na outbox.
-- Trace context:
-  - quando OpenTelemetry esta ativo, o publisher injeta headers W3C como
-    `traceparent`/`baggage`; o worker extrai esses headers antes de processar a
-    mensagem.
+- Event payloads
+  - `SALE_CREATED` includes `metadata.requestId`, `metadata.correlationId`, and `metadata.transactionId`.
+  - `SALE_COMPLETED` includes the same `metadata` block retrieved from the sale.
+  - `SALE_FAILED` includes `metadata` in the payload stored in the outbox.
+- Trace context
+  - When OpenTelemetry is enabled, the publisher injects W3C headers such as
+    `traceparent` and `baggage`. The worker extracts them before processing the message.
 
-O worker monta o contexto dos logs combinando headers AMQP e payload. Headers
-recebidos tem precedencia; campos ausentes sao preenchidos pelo `metadata` do
-payload.
+The worker builds the logging context from AMQP headers and the message
+payload. Incoming headers take precedence. The worker fills in missing
+fields from the payload’s `metadata`.
 
-## Outbox com retry
+## Outbox retries
 
-Eventos em `outbox_events` usam estado para publicação confiável:
+The `outbox_events` table tracks the publication status of each event.
 
-- `PENDING`: aguardando primeira publicação.
-- `FAILED`: falhou e será tentado novamente depois de `next_attempt_at`.
-- `PUBLISHED`: publicado com sucesso.
-- `DEAD_LETTER`: excedeu o limite de tentativas.
+- `PENDING` means the event is waiting for its first publication attempt.
+- `FAILED` means the last attempt failed and the worker will retry after `next_attempt_at`.
+- `PUBLISHED` means publication succeeded.
+- `DEAD_LETTER` means the event reached the retry limit.
 
-O worker tenta publicar eventos `PENDING` ou `FAILED` com `next_attempt_at <= NOW()`. Em caso de falha, incrementa `attempts`, grava `last_error` e agenda novo retry com backoff exponencial, limitado a 1 hora. Depois de 5 tentativas, o evento vira `DEAD_LETTER`.
+The worker attempts to publish `PENDING` or `FAILED` events when
+`next_attempt_at <= NOW()`. On failure, it increments `attempts`, records
+`last_error`, and schedules a retry using exponential backoff capped at
+one hour. After five failed attempts, the event moves to `DEAD_LETTER`.
 
-Publicacoes RabbitMQ usam publisher confirms e `mandatory=true`. A outbox so marca
-um evento como `PUBLISHED` depois que o broker confirma a publicacao e a mensagem
-nao e devolvida por falta de rota. Se o broker responder com `nack`, se a mensagem
-for retornada como nao roteavel ou se a confirmacao expirar pelo contexto, o evento
-permanece em fluxo de retry e pode chegar a `DEAD_LETTER`.
+The publisher uses RabbitMQ publisher confirms and `mandatory=true`. The
+outbox marks an event as `PUBLISHED` only after the broker confirms publication
+and the message clears routing without being returned. If the broker sends a
+`nack`, returns an unroutable message, or fails to confirm before the context
+deadline, the event remains eligible for retries until it reaches `DEAD_LETTER`.
 
-## Próximos passos naturais
+## Next steps
 
-- Preparar dashboards com foco em jornada de negocio e falhas controladas.
+- Prepare dashboards that highlight the business journey and controlled failure scenarios.
