@@ -1,22 +1,21 @@
 # Testing
 
-## Estratégia de testes identificada
+## Test strategy
 
-- `Fato confirmado`: o projeto usa testes unitários com o pacote padrão `testing`.
-- `Fato confirmado`: existe um teste de integração com build tag `integration`.
-- `Fato confirmado`: não há framework externo de testes além do padrão da linguagem.
+The project uses Go’s standard `testing` package for unit tests and the
+`integration` build tag for integration tests. It uses no external Go test framework.
 
-## Organização
+## Test organization
 
 - `internal/analyticsdb/*_test.go`
-  - cobre filtros, limites, mapeamento de valores nulos, UTC e composição do documento;
-  - valida propagação de erros e fechamento das linhas usando doubles de `Queryer` e `pgx.Rows`, sem PostgreSQL externo.
+  - Covers filters, limits, null handling, UTC timestamps, and document assembly.
+  - Uses `Queryer` and `pgx.Rows` test doubles to verify error propagation and row cleanup without a PostgreSQL server.
 - `internal/httpapi/router_test.go`
-  - valida handlers, autenticação, rate limit, webhooks e payloads.
+  - Tests handlers, authentication, rate limiting, webhooks, and payloads.
 - `internal/outbox/publisher_test.go`
-  - cobre backoff, trim de erro e roteamento de tipos de evento.
+  - Covers retry backoff, error message truncation, and routing by event type.
 - `internal/retention/cleaner_test.go`
-  - cobre retenção com fake DB.
+  - Tests retention rules with a fake database.
 - `internal/worker/ticket_delivery_processor_test.go`
   - tests sender selection and the AMQP handler. Invalid messages must stop before preparation. Valid messages carry correlation metadata through delivery and return any delivery error.
 - `internal/worker/ticket_delivery_workflow_test.go`
@@ -30,56 +29,102 @@
 - `tests/integration/email_retry_test.go`
   - verifies that locked notifications are skipped, successful retries reuse existing tickets and the fifth failure moves a notification to `DEAD_LETTER`.
 - `cmd/migrate/main_test.go`
-  - cobre parsing básico do runner de migrations.
+  - Covers basic parsing in the migration runner.
 - `internal/observability/*_test.go`
-  - cobre logging, redação, correlação HTTP/AMQP, métricas e configuração de telemetria;
-  - usa `httptest` como coletor OTLP local para validar exportação de traces, métricas e logs;
-  - restaura os globals do logger e do OpenTelemetry ao terminar cada teste.
+  - Covers logging, redaction, HTTP and AMQP correlation, metrics, and telemetry configuration.
+  - Uses `httptest` as a local OTLP collector to verify trace, metric, and log exports.
+  - Restores the global logger and OpenTelemetry settings after each test.
 - `tests/integration/sales_flow_test.go`
-  - cobre fluxo ponta a ponta com serviços reais.
+  - Exercises the end-to-end sales workflow with real services.
 
-## Cobertura comportamental observável
+## Behavioral coverage
 
-### Bem coberto
+### Well-tested behavior
 
-- validações HTTP centrais;
-- autenticação por API key;
-- proteção de webhooks;
-- rate limit público;
-- check-in duplicado;
-- backoff de outbox;
-- backoff de email retry;
-- parsing do runner de migration;
-- fluxo de integração aprovado e falho.
+- Core HTTP validation
+- API key authentication
+- Webhook protection
+- Rate limiting on public endpoints
+- Duplicate check-in prevention
+- Outbox retry backoff
+- Email retry backoff
+- Migration runner parsing
+- Successful and failed payments in the integration workflow
 
-### Lacunas aparentes
+### Apparent gaps
 
-- `Fato confirmado`: não há testes unitários dedicados para:
-  - `internal/worker/sales_processor.go`;
-  - `internal/httpapi/sales_store.go` em nível de store/SQL;
-  - `internal/notification/mailer.go`.
-- `Inferência`: boa parte das regras transacionais está concentrada no store PostgreSQL e depende principalmente do teste de integração para cobertura real.
+The review found no dedicated unit tests for the following files.
 
-## Mocks e doubles
+- `internal/worker/sales_processor.go`
+- `internal/httpapi/sales_store.go` at the store and SQL level
+- `internal/notification/mailer.go`
 
-- `Fato confirmado`: `router_test.go` usa `fakeSalesStore`, `fakePublisher` e `fakeAuthStore`.
-- `Fato confirmado`: `cleaner_test.go` usa `fakeDB`.
-- `Fato confirmado`: os testes de retry/backoff são puros, sem infraestrutura externa.
+Many transaction rules appear to reside in the PostgreSQL store, so coverage
+of those rules likely depends primarily on integration tests.
 
-## Comandos disponíveis
+<a name="pendências-e2e"></a>
 
-- Testes unitários:
-  - `make test`
-- Cobertura:
-  - `make test-cover`
-- Integração:
-  - `make test-integration`
-- Testes diretos em pacote específico:
-  - `docker run --rm -v "$(pwd)":/app -w /app golang:1.22-alpine go test ./internal/httpapi`
-  - ajuste o pacote conforme necessário.
+### Open E2E issues
 
-Para verificar tambem os traces da jornada, use a rede de observabilidade
-prevista pelo Compose e execute:
+The local run on December 18, 2026 recorded these cases in `journey.log` and
+`journey.xml`. To reproduce them, run `npm run test:portfolio` in OptiFlow
+as described in the [integration guide](https://github.com/VarnerDamascenoJr/OptiFlow/blob/main/docs/portfolio-e2e.md).
+Source line numbers refer to commit `83a1df3`.
+
+#### E2E-01 · Sales Event · Validate the event ID when creating a sale
+
+- [ ] Fix `reject invalid sale / event UUID`. An otherwise valid `POST /sales`
+  request with `salesEventId` set to `invalid` returned HTTP 500 and exposed
+  `SQLSTATE 22P02`. The value reaches the query at
+  `internal/httpapi/sales_service.go:94` without UUID validation.
+- **Acceptance criteria** — Return HTTP 400 and identify the field. Keep
+  PostgreSQL details private, do not publish the sale, and leave reservations
+  unchanged. Valid requests must still return HTTP 202.
+
+#### E2E-02 · Sales Event · Validate each ticket ID
+
+- [ ] Fix `reject invalid sale / ticket UUID`. A `POST /sales` request with a
+  valid event and `items[0].ticketId` set to `invalid` returned HTTP 500 with
+  `SQLSTATE 22P02`. The query runs at `internal/httpapi/sales_service.go:133`.
+- **Acceptance criteria** — Return HTTP 400 with the item index and no SQL
+  error details. Prevent partial reservations even when an invalid ticket
+  follows a valid one.
+
+#### E2E-03 · Sales Event · Require a payment decision in the webhook
+
+- [ ] Fix `signed webhook without a decision is a client error and leaves the sale pending`.
+  Create a valid payment intent and sign the `POST /webhooks/payments` body
+  without `status`. The response returned HTTP 500 and exposed the
+  `payments_status_allowed` constraint and `SQLSTATE 23514`. The shared
+  validation logic accepts an empty value at `internal/httpapi/validation.go:48,76-85`.
+- **Acceptance criteria** — Return HTTP 400 without exposing internal details.
+  Keep the sale pending, preserve the reservation and payment intent, and
+  emit no completion event. Continue processing `APPROVED` and `FAILED`
+  decisions and handling repeated deliveries idempotently.
+
+## Mocks and test doubles
+
+- `router_test.go` uses `fakeSalesStore`, `fakePublisher`, and `fakeAuthStore`.
+- `cleaner_test.go` uses `fakeDB`.
+- Retry and backoff tests exercise pure logic without external infrastructure.
+
+## Test commands
+
+| Task | Command |
+| --- | --- |
+| Run unit tests | `make test` |
+| Measure coverage | `make test-cover` |
+| Run integration tests | `make test-integration` |
+
+To test a single package, replace `./internal/httpapi` in the example as needed.
+
+```bash
+docker run --rm -v "$(pwd)":/app -w /app golang:1.22-alpine go test ./internal/httpapi
+```
+
+### Verify distributed traces
+
+Use the observability network configured in Compose and run the following command.
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:tests/integration/telemetry.compose.yml \
@@ -87,34 +132,37 @@ OTEL_ENABLED=true INTEGRATION_TEMPO_URL=http://localhost:3200 \
 make test-integration
 ```
 
-O overlay inicia um Collector e um Tempo de teste sem sampling. O teste procura
-os spans de venda e reserva no mesmo trace e os de pagamento, outbox, emissao de
-ticket e envio de email em outro trace, correlacionados pelos IDs da venda. O
-pagamento e uma nova requisicao HTTP e nao precisa compartilhar o trace inicial.
-Com o SMTP padrao de teste, o envio de email usa o `LogSender`; nao confirma
-entrega a um provedor real. O CI executa essa verificacao automaticamente.
+The Compose overlay starts a test Collector and Tempo instance with sampling
+disabled. The test looks for the sale and reservation spans in one trace and
+the payment, outbox, ticket issuance, and email delivery spans in another.
+The sale IDs connect the two traces. Payment starts a new HTTP request and
+can have its own trace.
 
-## Typecheck e lint
+The default test SMTP configuration uses `LogSender`. This verifies the
+send step without confirming delivery to a real email provider. CI runs
+the trace check automatically.
 
-- `Fato confirmado`: não existe comando separado de `typecheck`; em Go isso vem embutido em `go test`/`go build`.
-- `Fato confirmado`: lint usa `golangci-lint` via contêiner (`make lint`).
-- `Fato confirmado`: formatação usa `gofmt` via contêiner (`make fmt`).
+## Type checking and linting
 
-## Validação executada nesta análise
+- Go checks types as part of `go test` and `go build`. There is no separate `typecheck` command.
+- `make lint` runs `golangci-lint` in a container.
+- `make fmt` runs `gofmt` in a container.
 
-- `Fato confirmado`: `make test` executou com sucesso.
-- `Fato confirmado`: `docker compose build api worker migrate` executou com sucesso.
-- `Fato confirmado`: `go test ./...` e `go build ./...` não rodaram no host porque `go` não está instalado.
-- `Fato confirmado`: os testes de integração não foram executados nesta análise.
+## Validation recorded during the original review
 
-## Padrões recomendados para novos testes
+- `make test` passed.
+- `docker compose build api worker migrate` succeeded.
+- The reviewer could not run `go test ./...` or `go build ./...` on the host because `go` was unavailable.
+- The review did not include an integration test run.
 
-- Preferir testes unitários próximos ao pacote quando a regra for local.
-- Usar doubles simples quando o alvo for o roteador HTTP.
-- Usar integração quando a regra depender de transação, locking, outbox ou consistência com PostgreSQL/RabbitMQ.
-- Em mudanças de pagamento, cobrir sempre:
-  - venda aprovada;
-  - venda falha;
-  - idempotência de webhook;
-  - emissão/duplicação de tickets;
-  - restauração de estoque.
+## Guidelines for new tests
+
+- Keep unit tests for local rules alongside the package they cover.
+- Use simple test doubles for HTTP router tests.
+- Use integration tests for rules that depend on transactions, locking, the outbox, or consistency across PostgreSQL and RabbitMQ.
+- For payment changes, always cover the following cases.
+  - Approved sales
+  - Failed sales
+  - Webhook idempotency
+  - Ticket issuance and duplicate prevention
+  - Inventory restoration
